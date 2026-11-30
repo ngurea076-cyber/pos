@@ -12,10 +12,10 @@
             <div><small class="block text-slate-500">Inventory state</small><b>{{ ['in_stock'=>'In stock','with_reseller'=>'Take-out','sold'=>'Sold','returned_to_supplier'=>'Returned to supplier'][$serial->status]??$serial->status }}</b></div>
             <div><small class="block text-slate-500">Buying price</small><b>{{ $serial->purchaseTerm?'KES '.number_format($price,2):'Not set' }}</b></div>
             <div><small class="block text-slate-500">Paid</small><b class="text-green-700">KES {{ number_format($paid,2) }}</b></div>
-            <div><small class="block text-slate-500">Balance</small><b class="text-brand-700">KES {{ number_format(max(0,$price-$paid),2) }}</b></div>
+            <div><small class="block text-slate-500">Balance</small><b class="text-brand-700">{{ $status === 'paid' ? 'Paid' : 'KES '.number_format(max(0,$price-$paid),2) }}</b></div>
         </div>
         @if($serial->purchaseTerm)
-            <div class="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3"><div><small class="block text-slate-500">Due date</small><b>{{ $serial->purchaseTerm->due_date?->format('d M Y') ?? 'Not set' }}</b></div><div><small class="block text-slate-500">Price set by</small><b>{{ $serial->purchaseTerm->setter?->name ?? '—' }}</b></div><div><small class="block text-slate-500">Notes</small><b>{{ $serial->purchaseTerm->notes ?: '—' }}</b></div></div>
+            <div class="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3"><div><small class="block text-slate-500">{{ $status === 'paid' ? 'Payment status' : 'Due date' }}</small><b>{{ $status === 'paid' ? 'Paid' : ($serial->purchaseTerm->due_date?->format('d M Y') ?? 'Not set') }}</b></div><div><small class="block text-slate-500">Price set by</small><b>{{ $serial->purchaseTerm->setter?->name ?? '—' }}</b></div><div><small class="block text-slate-500">Notes</small><b>{{ $serial->purchaseTerm->notes ?: '—' }}</b></div></div>
         @endif
     </section>
 

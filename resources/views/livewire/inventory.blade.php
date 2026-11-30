@@ -5,7 +5,7 @@
     <section>
         <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Actions</h2>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach([['stock_intake','arrow-down-to-line','Stock intake','Receive stock'],['reseller_takeout','send','Reseller take-out','Send to reseller'],['wholesaler_return','undo-2','Supplier return','Return to supplier'],['customer_return','rotate-ccw','Customer return','Restore sold unit']] as [$type,$icon,$title,$caption])
+            @foreach([['stock_intake','arrow-down-to-line','Stock intake','Receive stock'],['reseller_takeout','send','Reseller take-out','Send to reseller'],['wholesaler_return','undo-2','Supplier return','Return to supplier'],['supplier_restock','package-check','Supplier return to stock','Restore returned serials'],['customer_return','rotate-ccw','Customer return','Restore sold unit']] as [$type,$icon,$title,$caption])
                 <button wire:click="openAction('{{ $type }}')" class="card flex items-center gap-3 p-4 text-left transition hover:border-brand-500 hover:shadow-md"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"><i data-lucide="{{ $icon }}" class="size-5"></i></span><span class="min-w-0"><b class="block truncate text-sm">{{ $title }}</b><small class="hidden text-slate-500 sm:block">{{ $caption }}</small></span></button>
             @endforeach
         </div>
@@ -14,7 +14,7 @@
     @endif
 
     @if($section === 'records')
-    @php($labels=['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','reseller_return'=>'Reseller return','wholesaler_return'=>'Supplier return','customer_return'=>'Customer return','sale'=>'Sale'])
+    @php($labels=['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','reseller_return'=>'Reseller return','wholesaler_return'=>'Supplier return','supplier_restock'=>'Supplier return to stock','customer_return'=>'Customer return','sale'=>'Sale'])
     @php($states=['sold'=>'Sold','in_stock'=>'In stock','with_reseller'=>'Take-out','returned_to_supplier'=>'Returned to supplier'])
     <section class="card p-4 sm:p-5">
         <div class="mb-4 flex w-full items-start justify-end gap-2">
@@ -26,7 +26,9 @@
         </div>
         <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="table-head"><tr><th class="py-3">Name</th><th>State</th><th class="w-16 text-right">View</th></tr></thead><tbody class="divide-y">
             @forelse($records as $record)
-                @php($productStates=$record->product?->serials->pluck('status')->unique()??collect())
+                @php($intakeMatch=[])
+                @php($intakeId=$record->type==='stock_intake' && preg_match('/^INTAKE-(\d+)$/',$record->reference??'',$intakeMatch)?(int)$intakeMatch[1]:null)
+                @php($productStates=$intakeId?($intakeStates[$intakeId]??collect()):($record->product?->serials->pluck('status')->unique()??collect()))
                 @php($displayState=$record->serial?->status??($productStates->count()===1?$productStates->first():($productStates->count()>1?'mixed':null)))
                 <tr class="{{ $record->is_invalid?'bg-red-50/60 opacity-75':'' }}"><td class="min-w-0 py-3 pr-3"><b class="block max-w-[13rem] truncate sm:max-w-lg" title="{{ $record->product?->name }}">{{ $record->product?->name??'Deleted product' }}</b><small class="text-slate-500">{{ $labels[$record->type]??$record->type }} · {{ $record->happened_at->format('d M Y') }}</small>@if($record->is_invalid)<span class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">Deleted / invalid</span>@elseif($record->edit_count)<span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">Edited {{ $record->edit_count }}×</span>@endif</td><td><span class="whitespace-nowrap rounded-full bg-slate-100 px-2 py-1 text-xs font-medium">{{ $displayState==='mixed'?'Mixed':($states[$displayState]??'—') }}</span></td><td class="text-right"><button wire:click="viewRecord({{ $record->id }})" class="inline-grid size-9 place-items-center rounded-lg text-brand-700 hover:bg-brand-50" title="View full record" aria-label="View full record"><i data-lucide="eye" class="size-5"></i></button></td></tr>
             @empty<tr><td colspan="3" class="py-12 text-center text-slate-500">No inventory records match these filters.</td></tr>@endforelse
@@ -49,16 +51,31 @@
 
     @if($action)
         <div wire:click.self="closeAction" class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/50 p-4">
-            <form wire:submit="{{ match($action){'stock_intake'=>'saveIntake','reseller_takeout'=>'saveTakeout','wholesaler_return'=>'saveWholesalerReturn','customer_return'=>'findCustomerReturnOrder'} }}" class="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-                <div class="mb-5 flex justify-between gap-3"><div><h2 class="text-xl font-bold">{{ ['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','wholesaler_return'=>'Supplier return','customer_return'=>'Customer return'][$action] }}</h2><p class="text-sm text-slate-500">{{ ['stock_intake'=>'Add serialized units to available stock.','reseller_takeout'=>'Assign available units to a reseller.','wholesaler_return'=>'Return an available unit to a supplier.','customer_return'=>'Return a previously sold unit to stock.'][$action] }}</p></div><button type="button" wire:click="closeAction" class="text-2xl text-slate-400"><i data-lucide="x" class="size-5"></i></button></div>
+            <form wire:submit="{{ match($action){'stock_intake'=>'saveIntake','reseller_takeout'=>'saveTakeout','wholesaler_return'=>'saveWholesalerReturn','supplier_restock'=>'saveSupplierRestock','customer_return'=>'findCustomerReturnOrder'} }}" class="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
+                <div class="mb-5 flex justify-between gap-3"><div><h2 class="text-xl font-bold">{{ ['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','wholesaler_return'=>'Supplier return','supplier_restock'=>'Supplier return to stock','customer_return'=>'Customer return'][$action] }}</h2><p class="text-sm text-slate-500">{{ ['stock_intake'=>'Add serialized units to available stock.','reseller_takeout'=>'Assign available units to a reseller.','wholesaler_return'=>'Return an available unit to a supplier.','supplier_restock'=>'Restore serials previously returned to a supplier.','customer_return'=>'Return a previously sold unit to stock.'][$action] }}</p></div><button type="button" wire:click="closeAction" class="text-2xl text-slate-400"><i data-lucide="x" class="size-5"></i></button></div>
 
                 <div class="space-y-4">
                     @if($action==='stock_intake')
-                        <div class="grid grid-cols-2 gap-3">@include('livewire.partials.product-autocomplete')@include('livewire.partials.supplier-autocomplete')</div>
+                        <div>@include('livewire.partials.product-autocomplete')</div>
+                        <div>@include('livewire.partials.supplier-autocomplete')</div>
                         <div><label class="label">Date</label><input wire:model="intakeDate" type="date" class="input"></div>
                         <div><label class="label">Serial prefix <span class="normal-case text-slate-400">(optional)</span></label><input wire:model="prefix" class="input" placeholder="e.g. SN-"></div>
+                        <div x-data="{ bulkSerialsOpen: false }">
+                            <button type="button" @click="bulkSerialsOpen = !bulkSerialsOpen" class="flex w-full items-center justify-between gap-2 text-left">
+                                <span class="label mb-0">Generate serials in bulk</span>
+                                <i data-lucide="chevron-down" class="size-4 text-slate-500 transition-transform" :class="bulkSerialsOpen ? 'rotate-180' : ''"></i>
+                            </button>
+                            <div x-show="bulkSerialsOpen" class="mt-2 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                                <div><label class="mb-1 block text-xs text-slate-500">Start number</label><input wire:model="startNumber" inputmode="numeric" class="input" placeholder="e.g. 001"></div>
+                                <div><label class="mb-1 block text-xs text-slate-500">Quantity</label><input wire:model="intakeQuantity" type="number" min="1" max="10000" class="input" placeholder="e.g. 20"></div>
+                                <button type="button" wire:click="generateSerialCodes" class="btn-primary px-3 py-2.5">Generate</button>
+                            </div>
+                            @error('startNumber')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                            @error('intakeQuantity')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                            <p class="mt-1 text-xs text-slate-500">Creates sequential codes from the prefix, starting number, and quantity.</p>
+                        </div>
                         <div>
-                            <label class="label">Serial code</label>
+                            <label class="label">Or add a single serial code</label>
                             <div class="flex items-center gap-2">
                                 @if($prefix)<span class="shrink-0 text-xs font-semibold text-slate-400">{{ $prefix }}</span>@endif
                                 <input wire:model="serialCodeInput" wire:keydown.enter.prevent="addSerialCode" class="input" placeholder="Enter one serial code" autofocus>
@@ -104,6 +121,17 @@
                             @else<div class="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-3">@foreach($selectedProductSerials as $serial)<label wire:key="supplier-return-serial-{{ $serial->id }}" class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-2 py-1 shadow-sm hover:bg-brand-50"><input wire:model="supplierReturnSerialIds" type="checkbox" value="{{ $serial->id }}" class="size-3.5 shrink-0 rounded border-slate-300 text-brand-600"><span class="min-w-0 truncate font-mono text-xs" title="{{ $serial->serial }}">{{ $serial->serial }}</span></label>@endforeach</div>@endif
                             @error('supplierReturnSerialIds')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                         </div>
+                    @elseif($action==='supplier_restock')
+                        @include('livewire.partials.supplier-autocomplete')
+                        @include('livewire.partials.product-autocomplete')
+                        <div>
+                            <div class="mb-1.5 flex items-center justify-between"><label class="label mb-0">Serials returned to supplier</label>@if($productId)<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{{ count($supplierRestockSerialIds) }} selected</span>@endif</div>
+                            @if(!$supplierId)<div class="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">Choose the supplier first.</div>
+                            @elseif(!$productId)<div class="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">Choose a product to see its returned serials.</div>
+                            @elseif($selectedProductSerials->isEmpty())<div class="rounded-xl border border-dashed border-slate-200 p-5 text-center text-sm text-slate-500">No serials for this supplier are waiting to return to stock.</div>
+                            @else<div class="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5 sm:grid-cols-3">@foreach($selectedProductSerials as $serial)<label wire:key="supplier-restock-serial-{{ $serial->id }}" class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-2 py-1 shadow-sm hover:bg-brand-50"><input wire:model="supplierRestockSerialIds" type="checkbox" value="{{ $serial->id }}" class="size-3.5 shrink-0 rounded border-slate-300 text-brand-600"><span class="min-w-0 truncate font-mono text-xs" title="{{ $serial->serial }}">{{ $serial->serial }}</span></label>@endforeach</div>@endif
+                            @error('supplierRestockSerialIds')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                        </div>
                     @else
                         <div><label class="label">Order number</label><div class="flex gap-2"><input wire:model="customerReturnOrderNumber" class="input" placeholder="e.g. ORD-260620-ABC123" autofocus><button class="btn-primary shrink-0 px-3 py-2 text-xs">Search</button></div>@error('customerReturnOrderNumber')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
                         @if($returnMessage)<div class="rounded-xl bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700">{{ $returnMessage }}</div>@endif
@@ -114,7 +142,7 @@
                     @endif
                     @if($action!=='stock_intake')<div><label class="label">Notes <span class="normal-case text-slate-400">(optional)</span></label><textarea wire:model="notes" class="input min-h-20"></textarea></div>@endif
                 </div>
-                <div class="mt-7 flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" wire:click="closeAction" class="btn-muted px-3 py-2 text-xs">{{ $action==='customer_return'?'Close':'Cancel' }}</button>@if($action!=='customer_return')<button class="btn-primary px-3 py-2 text-xs">Save record</button>@endif</div>
+                <div class="mt-7 flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" wire:click="closeAction" class="btn-muted px-3 py-2 text-xs">{{ $action==='customer_return'?'Close':'Cancel' }}</button>@if($action!=='customer_return')<button class="btn-primary px-3 py-2 text-xs">{{ $action==='supplier_restock'?'Add back to stock':'Save record' }}</button>@endif</div>
             </form>
         </div>
     @endif

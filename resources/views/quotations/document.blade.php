@@ -75,7 +75,7 @@
             </td>
             <td>
                 <div class="section-title">PAYMENT METHOD</div>
-                <div class="line">{{ $business['payment_method'] }}<br>Paybill: {{ $business['paybill'] }}<br>Account: {{ $business['payment_account'] }}<br>{{ $business['payment_account_name'] }}</div>
+                <div class="line">{{ $business['payment_method'] }}<br>Paybill: {{ $business['paybill'] }}<br>Account: {{ $quotation->vat_percent > 0 ? '3204575' : '713026' }}<br>{{ $business['payment_account_name'] }}</div>
             </td>
         </tr>
     </table>

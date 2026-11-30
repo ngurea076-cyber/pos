@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\NotificationFeedController;
 use App\Http\Controllers\QuotationDocumentController;
+use App\Http\Controllers\InvoiceDocumentController;
 use App\Livewire\Dashboard;
 use App\Livewire\Expenses;
 use App\Livewire\Bills;
@@ -13,6 +14,7 @@ use App\Livewire\Orders;
 use App\Livewire\PointOfSale;
 use App\Livewire\Products;
 use App\Livewire\Quotations;
+use App\Livewire\Invoices;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -29,6 +31,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/orders/{order}/receipt.pdf', [ReceiptController::class, 'download'])->name('orders.receipt');
     Route::get('/quotations/{quotation}/document', [QuotationDocumentController::class, 'show'])->name('quotations.pdf');
     Route::get('/quotations', Quotations::class)->name('quotations');
+    Route::get('/invoices/{invoice}/document', [InvoiceDocumentController::class, 'show'])->name('invoices.pdf');
+    Route::get('/invoices', Invoices::class)->name('invoices');
     Route::get('/expenses', Expenses::class)->name('expenses');
     Route::get('/notifications', Notifications::class)->name('notifications');
     Route::get('/notifications/feed', NotificationFeedController::class)->name('notifications.feed');

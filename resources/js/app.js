@@ -100,3 +100,35 @@ window.shareReceipt = async (button) => {
         renderIcons();
     }
 };
+
+window.shareInvoice = async (button) => {
+    const url = button.dataset.url;
+    const filename = button.dataset.filename;
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.textContent = 'Preparing PDF...';
+
+    try {
+        const response = await fetch(url, {credentials: 'same-origin'});
+        if (!response.ok) throw new Error('Could not create the invoice.');
+        const blob = await response.blob();
+        const file = new File([blob], filename, {type: 'application/pdf'});
+
+        if (navigator.share && (!navigator.canShare || navigator.canShare({files: [file]}))) {
+            await navigator.share({title: 'Invoice', text: 'Invoice attached.', files: [file]});
+        } else {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            alert('Your browser cannot share files directly. The invoice PDF was downloaded; attach it in your messaging app.');
+        }
+    } catch (error) {
+        if (error.name !== 'AbortError') alert(error.message || 'Unable to share the invoice.');
+    } finally {
+        button.disabled = false;
+        button.innerHTML = original;
+        renderIcons();
+    }
+};

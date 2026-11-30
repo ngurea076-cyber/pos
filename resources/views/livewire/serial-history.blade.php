@@ -1,7 +1,7 @@
 <div class="mx-auto max-w-4xl space-y-6">
     @php($states=['sold'=>'Sold','in_stock'=>'In stock','with_reseller'=>'Take-out','returned_to_supplier'=>'Returned to supplier'])
-    @php($labels=['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','reseller_return'=>'Reseller return','wholesaler_return'=>'Supplier return','customer_return'=>'Customer return','sale'=>'Sale'])
-    @php($movementStates=['stock_intake'=>'In stock','reseller_takeout'=>'Take-out','reseller_return'=>'In stock','wholesaler_return'=>'Returned to supplier','customer_return'=>'In stock','sale'=>'Sold'])
+    @php($labels=['stock_intake'=>'Stock intake','reseller_takeout'=>'Reseller take-out','reseller_return'=>'Reseller return','wholesaler_return'=>'Supplier return','supplier_restock'=>'Supplier return to stock','customer_return'=>'Customer return','sale'=>'Sale'])
+    @php($movementStates=['stock_intake'=>'In stock','reseller_takeout'=>'Take-out','reseller_return'=>'In stock','wholesaler_return'=>'Returned to supplier','supplier_restock'=>'In stock','customer_return'=>'In stock','sale'=>'Sold'])
 
     <div class="flex items-start gap-3">
         <a wire:navigate href="{{ route('inventory.section',['section'=>'records']) }}" class="btn-muted px-3"><i data-lucide="arrow-left" class="size-4"></i></a>

@@ -29,6 +29,7 @@ class Inventory extends Component
     public ?string $action = null;
     public ?int $productId = null, $supplierId = null, $resellerId = null, $serialId = null;
     public string $prefix = '', $notes = '', $intakeDate = '';
+    public string $startNumber = '', $intakeQuantity = '';
     public string $productSearch = '';
     public bool $showProductSuggestions = false;
     public string $supplierSearch = '', $resellerSearch = '';
@@ -37,6 +38,7 @@ class Inventory extends Component
     public string $serialCodeInput = '';
     public array $takeoutSerialIds = [];
     public array $supplierReturnSerialIds = [];
+    public array $supplierRestockSerialIds = [];
     public string $customerReturnOrderNumber = '';
     public ?int $customerReturnOrderId = null;
     public string $returnMessage = '';
@@ -49,7 +51,7 @@ class Inventory extends Component
         $this->section=$section;
         $this->intakeDate=today()->toDateString();
         $requestedAction=request()->query('action');
-        if($section==='actions' && is_string($requestedAction) && in_array($requestedAction,['stock_intake','reseller_takeout','wholesaler_return'],true)) $this->openAction($requestedAction);
+        if($section==='actions' && is_string($requestedAction) && in_array($requestedAction,['stock_intake','reseller_takeout','wholesaler_return','supplier_restock'],true)) $this->openAction($requestedAction);
     }
     public function updatedFilter(): void { $this->resetPage(); }
     public function updatedStateFilter(): void { $this->resetPage(); }
@@ -108,6 +110,10 @@ class Inventory extends Component
                 abort_unless($record->serial?->status==='returned_to_supplier',422,'This serial has already moved and cannot be invalidated.');
                 $record->serial->update(['status'=>'in_stock']);
                 Product::whereKey($record->product_id)->increment('stock');
+            }elseif($record->type==='supplier_restock'){
+                abort_unless($record->serial?->status==='in_stock',422,'This serial has already moved and cannot be invalidated.');
+                $record->serial->update(['status'=>'returned_to_supplier']);
+                Product::whereKey($record->product_id)->decrement('stock');
             }elseif($record->type==='customer_return'){
                 abort_unless($record->serial?->status==='in_stock'&&$record->serial->order_id,422,'This return has already moved and cannot be invalidated.');
                 $record->serial->update(['status'=>'sold']);
@@ -144,7 +150,7 @@ class Inventory extends Component
         $this->redirectRoute('inventory.serial-history',['serial'=>$serial->id],navigate:true);
     }
     public function openSerialSearch(): void { $this->serialSearch='';$this->showSerialSearch=true;$this->resetValidation('serialSearch'); }
-    public function updatedProductId(): void { if($this->action==='reseller_takeout') $this->takeoutSerialIds=[]; if($this->action==='wholesaler_return') $this->supplierReturnSerialIds=[]; }
+    public function updatedProductId(): void { if($this->action==='reseller_takeout') $this->takeoutSerialIds=[]; if($this->action==='wholesaler_return') $this->supplierReturnSerialIds=[]; if($this->action==='supplier_restock') $this->supplierRestockSerialIds=[]; }
     public function updatedProductSearch(): void
     {
         $this->showProductSuggestions=true;
@@ -153,11 +159,12 @@ class Inventory extends Component
     public function selectInventoryProduct(int $productId): void
     {
         $product=Product::findOrFail($productId);
-        if($this->action!=='stock_intake') abort_unless($product->availableSerials()->exists(),422,'This product has no available stock.');
+        if($this->action==='supplier_restock') abort_unless($product->serials()->where('status','returned_to_supplier')->exists(),422,'This product has no serials returned to a supplier.');
+        elseif($this->action!=='stock_intake') abort_unless($product->availableSerials()->exists(),422,'This product has no available stock.');
         $this->productId=$product->id;$this->productSearch=$product->name;$this->showProductSuggestions=false;$this->updatedProductId();$this->resetValidation('productId');
     }
-    public function updatedSupplierSearch(): void { $this->showSupplierSuggestions=true; if($this->supplierId&&Supplier::whereKey($this->supplierId)->value('name')!==trim($this->supplierSearch))$this->supplierId=null; }
-    public function selectInventorySupplier(int $supplierId): void { $supplier=Supplier::findOrFail($supplierId);$this->supplierId=$supplier->id;$this->supplierSearch=$supplier->name;$this->showSupplierSuggestions=false;$this->resetValidation('supplierId'); }
+    public function updatedSupplierSearch(): void { $this->showSupplierSuggestions=true; if($this->supplierId&&Supplier::whereKey($this->supplierId)->value('name')!==trim($this->supplierSearch)){$this->supplierId=null;if($this->action==='supplier_restock')$this->supplierRestockSerialIds=[];} }
+    public function selectInventorySupplier(int $supplierId): void { $supplier=Supplier::findOrFail($supplierId);if($this->supplierId!==$supplier->id && $this->action==='supplier_restock')$this->supplierRestockSerialIds=[];$this->supplierId=$supplier->id;$this->supplierSearch=$supplier->name;$this->showSupplierSuggestions=false;$this->resetValidation('supplierId'); }
     public function updatedResellerSearch(): void { $this->showResellerSuggestions=true; if($this->resellerId&&Reseller::whereKey($this->resellerId)->value('name')!==trim($this->resellerSearch))$this->resellerId=null; }
     public function selectInventoryReseller(int $resellerId): void { $reseller=Reseller::findOrFail($resellerId);$this->resellerId=$reseller->id;$this->resellerSearch=$reseller->name;$this->showResellerSuggestions=false;$this->resetValidation('resellerId'); }
     public function addSerialCode(): void
@@ -168,13 +175,37 @@ class Inventory extends Component
         if(collect($this->serialCodes)->contains(fn($existing)=>strcasecmp($this->prefix.$existing,$full)===0)||ProductSerial::where('serial',$full)->exists()){$this->addError('serialCodeInput','This serial code already exists.');return;}
         $this->serialCodes[]=$code;$this->serialCodeInput='';$this->resetValidation(['serialCodeInput','serialCodes']);
     }
+    public function generateSerialCodes(): void
+    {
+        $data=$this->validate([
+            'startNumber'=>'required|regex:/^\d{1,12}$/',
+            'intakeQuantity'=>'required|integer|min:1|max:10000',
+        ]);
+        $width=strlen($data['startNumber']);
+        $start=(int)$data['startNumber'];
+        $generated=collect(range(0,(int)$data['intakeQuantity']-1))
+            ->map(fn($offset)=>str_pad((string)($start+$offset),$width,'0',STR_PAD_LEFT));
+        $fullCodes=$generated->map(fn($suffix)=>$this->prefix.$suffix);
+        $existing=ProductSerial::whereIn('serial',$fullCodes)->pluck('serial')->map(fn($serial)=>strtolower($serial));
+        $staged=collect($this->serialCodes)->map(fn($suffix)=>strtolower($this->prefix.$suffix));
+        $hasDuplicates=$fullCodes->map(fn($serial)=>strtolower($serial))->unique()->count()!==$fullCodes->count()
+            || $fullCodes->contains(fn($serial)=>$existing->contains(strtolower($serial))||$staged->contains(strtolower($serial)));
+        if($hasDuplicates){
+            $this->addError('startNumber','Generated serial codes overlap with existing or already added codes.');
+            return;
+        }
+        $this->serialCodes=[...$this->serialCodes,...$generated->all()];
+        $this->startNumber='';
+        $this->intakeQuantity='';
+        $this->resetValidation(['startNumber','intakeQuantity','serialCodes']);
+    }
     public function removeSerialCode(int $index): void { unset($this->serialCodes[$index]);$this->serialCodes=array_values($this->serialCodes); }
-    public function openAction(string $action): void { abort_unless(in_array($action,['stock_intake','reseller_takeout','wholesaler_return','customer_return'],true),404); $this->resetForm(); $this->action=$action; }
+    public function openAction(string $action): void { abort_unless(in_array($action,['stock_intake','reseller_takeout','wholesaler_return','supplier_restock','customer_return'],true),404); $this->resetForm(); $this->action=$action; }
     public function closeAction(): void { $this->resetForm(); $this->action=null; }
 
     public function saveIntake(): void
     {
-        $data=$this->validate(['productId'=>'required|exists:products,id','supplierId'=>'required|exists:suppliers,id','intakeDate'=>'required|date','serialCodes'=>'required|array|min:1','serialCodes.*'=>'nullable|string|max:255']);
+        $data=$this->validate(['productId'=>'required|exists:products,id','supplierId'=>'required|exists:suppliers,id','intakeDate'=>'required|date','serialCodes'=>'required|array|min:1|max:10000','serialCodes.*'=>'nullable|string|max:255']);
         $parts=collect($data['serialCodes'])->map(fn($s)=>trim($s))->filter()->unique()->values();
         abort_if($parts->isEmpty(),422,'Enter at least one serial code.');
         abort_if(ProductSerial::whereIn('serial',$parts->map(fn($part)=>$this->prefix.$part))->exists(),422,'One or more serial codes already exist.');
@@ -218,6 +249,21 @@ class Inventory extends Component
         $this->finish('Supplier return recorded.');
     }
 
+    public function saveSupplierRestock(): void
+    {
+        $data=$this->validate(['supplierId'=>'required|exists:suppliers,id','productId'=>'required|exists:products,id','supplierRestockSerialIds'=>'required|array|min:1','supplierRestockSerialIds.*'=>'required|exists:product_serials,id']);
+        DB::transaction(function()use($data){
+            $serials=ProductSerial::whereIn('id',$data['supplierRestockSerialIds'])->where('product_id',$data['productId'])->where('supplier_id',$data['supplierId'])->where('status','returned_to_supplier')->lockForUpdate()->get();
+            abort_unless($serials->count()===count(array_unique($data['supplierRestockSerialIds'])),409,'One or more serials are no longer returned to this supplier.');
+            foreach($serials as $serial){
+                $serial->update(['status'=>'in_stock']);
+                InventoryRecord::create(['type'=>'supplier_restock','product_id'=>$serial->product_id,'product_serial_id'=>$serial->id,'supplier_id'=>$data['supplierId'],'quantity'=>1,'reference'=>'SUPPLIER-RESTOCK-'.$serial->id.'-'.now()->format('YmdHis'),'notes'=>$this->notes?:null,'created_by'=>auth()->id(),'happened_at'=>now()]);
+            }
+            Product::whereKey($data['productId'])->increment('stock',$serials->count());
+        });
+        $this->finish('Supplier returned serials added back to stock.');
+    }
+
     public function findCustomerReturnOrder(): void
     {
         $this->validate(['customerReturnOrderNumber'=>'required|string|max:100']);
@@ -244,18 +290,25 @@ class Inventory extends Component
     }
 
     private function finish(string $message): void { $this->closeAction(); session()->flash('status',$message); $this->resetPage(); }
-    private function resetForm(): void { $this->reset(['productId','productSearch','showProductSuggestions','supplierId','supplierSearch','showSupplierSuggestions','resellerId','resellerSearch','showResellerSuggestions','serialId','prefix','notes','serialCodeInput','takeoutSerialIds','supplierReturnSerialIds','customerReturnOrderNumber','customerReturnOrderId','returnMessage']); $this->serialCodes=[]; $this->intakeDate=today()->toDateString(); $this->resetValidation(); }
+    private function resetForm(): void { $this->reset(['productId','productSearch','showProductSuggestions','supplierId','supplierSearch','showSupplierSuggestions','resellerId','resellerSearch','showResellerSuggestions','serialId','prefix','notes','serialCodeInput','startNumber','intakeQuantity','takeoutSerialIds','supplierReturnSerialIds','supplierRestockSerialIds','customerReturnOrderNumber','customerReturnOrderId','returnMessage']); $this->serialCodes=[]; $this->intakeDate=today()->toDateString(); $this->resetValidation(); }
 
     public function render()
     {
+        $matchingIntakeReferences = $this->stateFilter
+            ? ProductSerial::where('status',$this->stateFilter)->whereNotNull('intake_id')->distinct()->pluck('intake_id')->map(fn($id)=>'INTAKE-'.$id)
+            : collect();
         $records=InventoryRecord::with('product.serials','serial','supplier','reseller','user')
             ->latest('happened_at')
-            ->when($this->stateFilter,fn($q)=>$q->whereHas('serial',fn($s)=>$s->where('status',$this->stateFilter)))
+            ->when($this->stateFilter,fn($q)=>$q->where(fn($stateQuery)=>$stateQuery
+                ->whereHas('serial',fn($serialQuery)=>$serialQuery->where('status',$this->stateFilter))
+                ->orWhere(fn($intakeQuery)=>$intakeQuery->where('type','stock_intake')->whereIn('reference',$matchingIntakeReferences))))
             ->when($this->supplierFilter,fn($q)=>$q->where(fn($x)=>$x->where('supplier_id',$this->supplierFilter)->orWhereHas('serial',fn($s)=>$s->where('supplier_id',$this->supplierFilter))))
             ->when($this->resellerFilter,fn($q)=>$q->where(fn($x)=>$x->where('reseller_id',$this->resellerFilter)->orWhereHas('serial',fn($s)=>$s->where('reseller_id',$this->resellerFilter))))
             ->when($this->recordsSearch,fn($q)=>$q->where(fn($x)=>$x->whereHas('product',fn($p)=>$p->where('name','like','%'.$this->recordsSearch.'%'))->orWhereHas('serial',fn($s)=>$s->where('serial','like','%'.$this->recordsSearch.'%'))))
             ->when($this->periodFilter,function($q){$days=(int)$this->periodFilter;$q->where('happened_at','>=',$days===1?today()->startOfDay():today()->subDays($days-1)->startOfDay());})
             ->paginate(20);
+        $intakeIds=$records->getCollection()->filter(fn($record)=>$record->type==='stock_intake' && preg_match('/^INTAKE-(\d+)$/',$record->reference??''))->map(fn($record)=>(int)substr($record->reference,7))->values();
+        $intakeStates=$intakeIds->isEmpty()?collect():ProductSerial::whereIn('intake_id',$intakeIds)->get(['intake_id','status'])->groupBy('intake_id')->map(fn($serials)=>$serials->pluck('status')->unique()->values());
         $customerReturnOrder=$this->customerReturnOrderId?Order::with('items.product','items.serial')->find($this->customerReturnOrderId):null;
         $viewedRecord=$this->viewedRecordId?InventoryRecord::with('product.serials','serial.supplier','serial.order','supplier','reseller','user')->find($this->viewedRecordId):null;
         $viewedSerials=collect();
@@ -266,14 +319,14 @@ class Inventory extends Component
                 $viewedSerials=collect([$viewedRecord->serial]);
             }
         }
-        $productSource=$this->action==='stock_intake'?Product::orderBy('name')->get():Product::whereHas('availableSerials')->orderBy('name')->get();
+        $productSource=$this->action==='stock_intake'?Product::orderBy('name')->get():($this->action==='supplier_restock'?Product::whereHas('serials',fn($q)=>$q->where('status','returned_to_supplier'))->orderBy('name')->get():Product::whereHas('availableSerials')->orderBy('name')->get());
         $productSuggestions=$productSource->filter(fn($product)=>$this->productSearch===''||str_contains(strtolower($product->name),strtolower($this->productSearch)))->take(8);
         $supplierSuggestions=Supplier::orderBy('name')->get()->filter(fn($supplier)=>$this->supplierSearch===''||str_contains(strtolower($supplier->name),strtolower($this->supplierSearch)))->take(8);
         $resellerSuggestions=Reseller::orderBy('name')->get()->filter(fn($reseller)=>$this->resellerSearch===''||str_contains(strtolower($reseller->name),strtolower($this->resellerSearch)))->take(8);
         return view('livewire.inventory',[
-            'records'=>$records,'products'=>Product::orderBy('name')->get(),'inStockProducts'=>Product::whereHas('availableSerials')->orderBy('name')->get(),'suppliers'=>Supplier::orderBy('name')->get(),'resellers'=>Reseller::orderBy('name')->get(),
+            'records'=>$records,'intakeStates'=>$intakeStates,'products'=>Product::orderBy('name')->get(),'inStockProducts'=>Product::whereHas('availableSerials')->orderBy('name')->get(),'suppliers'=>Supplier::orderBy('name')->get(),'resellers'=>Reseller::orderBy('name')->get(),
             'inStockSerials'=>ProductSerial::with('product')->where('status','in_stock')->orderBy('serial')->limit(300)->get(),
-            'selectedProductSerials'=>$this->productId?ProductSerial::where('product_id',$this->productId)->where('status','in_stock')->orderBy('serial')->get():collect(),
+            'selectedProductSerials'=>$this->productId?ProductSerial::where('product_id',$this->productId)->where('status',$this->action==='supplier_restock'?'returned_to_supplier':'in_stock')->when($this->action==='supplier_restock' && $this->supplierId,fn($q)=>$q->where('supplier_id',$this->supplierId))->orderBy('serial')->get():collect(),
             'soldSerials'=>ProductSerial::with('product')->where('status','sold')->orderBy('serial')->limit(300)->get(),
             'customerReturnOrder'=>$customerReturnOrder,'viewedRecord'=>$viewedRecord,'viewedSerials'=>$viewedSerials,'productSuggestions'=>$productSuggestions,'supplierSuggestions'=>$supplierSuggestions,'resellerSuggestions'=>$resellerSuggestions,
         ])->layout('layouts.app',['title'=>'Inventory']);
