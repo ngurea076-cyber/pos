@@ -38,7 +38,7 @@
                     @else
                         <div class="grid max-h-64 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-2 lg:grid-cols-3">
                             @foreach($serials as $serial)
-                                @php($paid=(float)($serial->payment_allocations_sum_amount??0))
+                                @php($paid=(float)($serial->valid_payment_allocations_sum_amount??0))
                                 @php($balance=max(0, (float) ($serial->purchaseTerm?->buying_price ?? 0) - $paid))
                                 <label wire:key="finance-serial-{{ $serial->id }}" class="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-white px-2.5 py-2 shadow-sm hover:bg-brand-50">
                                     <input wire:model.live="serialIds" type="checkbox" value="{{ $serial->id }}" class="size-4 shrink-0 rounded border-slate-300 text-brand-600">

@@ -319,12 +319,12 @@ class Inventory extends Component
                 $viewedSerials=collect([$viewedRecord->serial]);
             }
         }
-        $productSource=$this->action==='stock_intake'?Product::orderBy('name')->get():($this->action==='supplier_restock'?Product::whereHas('serials',fn($q)=>$q->where('status','returned_to_supplier'))->orderBy('name')->get():Product::whereHas('availableSerials')->orderBy('name')->get());
+        $productSource=$this->action==='stock_intake'?Product::where('is_active',true)->orderBy('name')->get():($this->action==='supplier_restock'?Product::where('is_active',true)->whereHas('serials',fn($q)=>$q->where('status','returned_to_supplier'))->orderBy('name')->get():Product::where('is_active',true)->whereHas('availableSerials')->orderBy('name')->get());
         $productSuggestions=$productSource->filter(fn($product)=>$this->productSearch===''||str_contains(strtolower($product->name),strtolower($this->productSearch)))->take(8);
         $supplierSuggestions=Supplier::orderBy('name')->get()->filter(fn($supplier)=>$this->supplierSearch===''||str_contains(strtolower($supplier->name),strtolower($this->supplierSearch)))->take(8);
         $resellerSuggestions=Reseller::orderBy('name')->get()->filter(fn($reseller)=>$this->resellerSearch===''||str_contains(strtolower($reseller->name),strtolower($this->resellerSearch)))->take(8);
         return view('livewire.inventory',[
-            'records'=>$records,'intakeStates'=>$intakeStates,'products'=>Product::orderBy('name')->get(),'inStockProducts'=>Product::whereHas('availableSerials')->orderBy('name')->get(),'suppliers'=>Supplier::orderBy('name')->get(),'resellers'=>Reseller::orderBy('name')->get(),
+            'records'=>$records,'intakeStates'=>$intakeStates,'products'=>Product::where('is_active',true)->orderBy('name')->get(),'inStockProducts'=>Product::where('is_active',true)->whereHas('availableSerials')->orderBy('name')->get(),'suppliers'=>Supplier::orderBy('name')->get(),'resellers'=>Reseller::orderBy('name')->get(),
             'inStockSerials'=>ProductSerial::with('product')->where('status','in_stock')->orderBy('serial')->limit(300)->get(),
             'selectedProductSerials'=>$this->productId?ProductSerial::where('product_id',$this->productId)->where('status',$this->action==='supplier_restock'?'returned_to_supplier':'in_stock')->when($this->action==='supplier_restock' && $this->supplierId,fn($q)=>$q->where('supplier_id',$this->supplierId))->orderBy('serial')->get():collect(),
             'soldSerials'=>ProductSerial::with('product')->where('status','sold')->orderBy('serial')->limit(300)->get(),

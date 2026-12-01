@@ -26,6 +26,12 @@ class Products extends Component
     }
     public function create(): void { $this->reset(['editing','name']); $this->resetValidation(); $this->showForm=true; }
     public function edit(Product $product): void { $this->editing=$product->id; $this->name=$product->name; $this->resetValidation(); $this->showForm=true; }
+    public function toggleActive(int $id): void
+    {
+        $product = Product::findOrFail($id);
+        $product->update(['is_active' => ! $product->is_active]);
+        session()->flash('status', $product->is_active ? 'Product activated.' : 'Product deactivated. It remains in historical records.');
+    }
     public function cancelEdit(): void { $this->reset(['editing','name']); $this->resetValidation(); $this->showForm=false; }
     public function render() { $q=Product::query()->orderBy('name'); if($this->search) $q->where('name','like','%'.$this->search.'%'); return view('livewire.products',['products'=>$q->paginate(20)])->layout('layouts.app',['title'=>'Products']); }
 }

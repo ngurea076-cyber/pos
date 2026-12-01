@@ -157,7 +157,7 @@ class Finance extends Component
     private function productOptions(): Collection
     {
         if (! $this->supplierId) return collect();
-        return Product::whereHas('serials', function ($query) {
+        return Product::where('is_active', true)->whereHas('serials', function ($query) {
             $query->where('status', '!=', 'returned_to_supplier');
             if ($this->action === 'payment') $query->whereHas('purchaseTerm', fn ($q)=>$q->where('supplier_id', $this->supplierId));
             else $query->where('supplier_id', $this->supplierId);

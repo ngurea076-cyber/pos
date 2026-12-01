@@ -8,13 +8,14 @@
         <input wire:model.live.debounce.300ms="search" class="input mb-4 max-w-md" placeholder="Search product name">
         <div class="overflow-x-auto">
             <table class="w-full table-fixed text-sm">
-                <thead class="table-head"><tr><th class="py-3">Product</th><th class="w-16 text-right sm:w-24">Action</th></tr></thead>
+                <thead class="table-head"><tr><th class="py-3">Product</th><th class="w-40 text-right sm:w-52">Action</th></tr></thead>
                 <tbody class="divide-y">
                     @forelse($products as $p)
                         <tr>
-                            <td class="min-w-0 py-3 pr-3 font-semibold"><span class="block truncate" title="{{ $p->name }}">{{ $p->name }}</span></td>
+                            <td class="min-w-0 py-3 pr-3 font-semibold"><span class="flex items-center gap-2"><span class="block truncate" title="{{ $p->name }}">{{ $p->name }}</span>@unless($p->is_active)<span class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Inactive</span>@endunless</span></td>
                             <td class="text-right">
-                                <div class="flex justify-end">
+                                <div class="flex justify-end gap-1">
+                                    <button wire:click="toggleActive({{ $p->id }})" class="inline-flex size-8 items-center justify-center rounded-lg border {{ $p->is_active ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-green-200 text-green-700 hover:bg-green-50' }} transition sm:w-auto sm:gap-1.5 sm:px-3" title="{{ $p->is_active ? 'Deactivate '.$p->name : 'Activate '.$p->name }}" aria-label="{{ $p->is_active ? 'Deactivate '.$p->name : 'Activate '.$p->name }}"><i data-lucide="{{ $p->is_active ? 'eye-off' : 'eye' }}" class="size-3.5"></i><span class="hidden sm:inline">{{ $p->is_active ? 'Deactivate' : 'Activate' }}</span></button>
                                     <button wire:click="edit({{ $p->id }})" class="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-brand-600 transition hover:border-brand-200 hover:bg-brand-50 sm:w-auto sm:gap-1.5 sm:px-3" title="Edit {{ $p->name }}" aria-label="Edit {{ $p->name }}"><i data-lucide="pencil" class="size-3.5"></i><span class="hidden sm:inline">Edit</span></button>
                                 </div>
                             </td>
