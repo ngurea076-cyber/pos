@@ -28,6 +28,8 @@ class Reports extends Component
 
     public function mount(): void { abort_unless(auth()->user()->isAdmin(), 403); }
     public function updatedPeriod(): void { $this->resetPage(); $this->resetPage('supplierPage'); }
+    public function updatedStartDate(): void { $this->resetPage(); $this->resetPage('supplierPage'); }
+    public function updatedEndDate(): void { $this->resetPage(); $this->resetPage('supplierPage'); }
     public function updatedSupplierId(): void { $this->productIds=[]; $this->resetPage('supplierPage'); }
     public function updatedProductIds(): void { $this->resetPage('supplierPage'); }
     public function updatedInventoryState(): void { $this->resetPage('supplierPage'); }
