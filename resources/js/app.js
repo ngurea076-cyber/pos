@@ -122,7 +122,7 @@ window.shareInvoice = async (button) => {
             link.download = filename;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-            alert('Your browser cannot share files directly. The invoice PDF was downloaded; attach it in your messaging app.');
+            alert('Your browser cannot share PDF attachments directly. The invoice PDF was downloaded; attach it in WhatsApp.');
         }
     } catch (error) {
         if (error.name !== 'AbortError') alert(error.message || 'Unable to share the invoice.');
@@ -141,15 +141,6 @@ window.shareQuotation = async (button) => {
     button.textContent = 'Preparing PDF...';
 
     try {
-        if (navigator.share) {
-            try {
-                await navigator.share({title: 'Quotation', text: 'Quotation: ' + filename, url: new URL(url, window.location.href).href});
-                return;
-            } catch (error) {
-                if (error.name === 'AbortError') return;
-            }
-        }
-
         const response = await fetch(url, {credentials: 'same-origin'});
         if (!response.ok) throw new Error('Could not create the quotation PDF.');
         const blob = await response.blob();
@@ -157,25 +148,26 @@ window.shareQuotation = async (button) => {
 
         if (navigator.share && (!navigator.canShare || navigator.canShare({files: [file]}))) {
             try {
-                await navigator.share({title: 'Quotation', text: 'Quotation attached.', files: [file]});
+                await navigator.share({title: 'Quotation', text: 'Quotation PDF attached.', files: [file]});
                 return;
             } catch (error) {
                 if (error.name === 'AbortError') return;
             }
         }
 
+        if (navigator.canShare && !navigator.canShare({files: [file]})) {
+            alert('This browser cannot share PDF attachments. The quotation PDF will be downloaded; attach it in WhatsApp.');
+        }
         const objectUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = objectUrl;
         link.download = filename;
-        link.target = '_blank';
-        link.rel = 'noopener';
         document.body.append(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
     } catch (error) {
-        alert(error.message || 'Unable to share the quotation.');
+        if (error.name !== 'AbortError') alert(error.message || 'Unable to prepare the quotation PDF.');
     } finally {
         button.disabled = false;
         button.innerHTML = original;
